@@ -1,0 +1,33 @@
+name: ci
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: corepack enable
+      - run: yarn install --immutable
+      - run: yarn typecheck
+      - name: Download the latest riv-runtime-kit SIGNATURE=none runtime
+        run: |
+          gh release download --repo philippe-alfaiate/riv-runtime-kit --pattern 'rive-canvas-none-*.tgz' --dir "$RUNNER_TEMP"
+          mkdir -p "$RUNNER_TEMP/none" && tar -xzf "$RUNNER_TEMP"/rive-canvas-none-*.tgz -C "$RUNNER_TEMP/none" --strip-components=1
+        env:
+          GH_TOKEN: ${{ github.token }}
+      - name: Tests (unit, official runtime and none runtime in headless Chrome)
+        run: yarn test
+        env:
+          CHROME: google-chrome
+          RIV_NONE_RUNTIME: ${{ runner.temp }}/none
+      - run: yarn build

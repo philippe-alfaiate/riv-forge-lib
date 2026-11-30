@@ -1,0 +1,44 @@
+{
+  "name": "riv-forge-lib",
+  "version": "0.1.0",
+  "description": "Write Rive .riv animation files from TypeScript, without the Rive editor. Not affiliated with Rive.",
+  "license": "MIT",
+  "type": "module",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/philippe-alfaiate/riv-forge-lib.git"
+  },
+  "keywords": [
+    "riv",
+    "rive",
+    "animation",
+    "vector",
+    "writer"
+  ],
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist",
+    "src",
+    "LICENSE",
+    "README.md"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "prepack": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc --noEmit",
+    "test": "node --test \"test/*.test.ts\"",
+    "stickman": "node examples/stickman.ts",
+    "effects": "node tools/compile-effects.mjs"
+  },
+  "packageManager": "yarn@4.19.0",
+  "devDependencies": {
+    "@rive-app/canvas": "^2.55.1",
+    "@types/node": "^26.6.11",
+    "typescript": "~6"
+  }
+}

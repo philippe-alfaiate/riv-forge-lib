@@ -1,0 +1,35 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>riv-forge-lib runtime test</title>
+<!-- Loads /file.riv with the official runtime and prints what it found as JSON. -->
+<canvas id="c" width="400" height="400"></canvas>
+<pre id="out">RESULT pending</pre>
+<script src="/rt/rive.js"></script>
+<script>
+  const out = (o) => (document.getElementById("out").textContent = "RESULT " + JSON.stringify(o));
+  rive.RuntimeLoader.setWasmUrl("/rt/rive.wasm");
+  const canvas = document.getElementById("c");
+  const r = new rive.Rive({
+    src: "/file.riv",
+    canvas,
+    autoplay: false,
+    onLoad: () => {
+      const machines = r.stateMachineNames;
+      if (machines.length) r.play(machines[0]);
+      setTimeout(() => {
+        const px = canvas.getContext("2d").getImageData(0, 0, canvas.width, canvas.height).data;
+        let inked = 0;
+        for (let i = 0; i < px.length; i += 4) if (px[i] < 100 && px[i + 1] < 100 && px[i + 2] < 100 && px[i + 3] > 0) inked++;
+        // Road dashes: near-white pixels in the bottom band (the road's center line).
+        let dashes = 0;
+        for (let y = Math.floor(canvas.height * 0.88); y < Math.floor(canvas.height * 0.98); y++)
+          for (let x = 0; x < canvas.width; x++) {
+            const i = (y * canvas.width + x) * 4;
+            if (px[i] > 220 && px[i + 1] > 220 && px[i + 2] > 200) dashes++;
+          }
+        out({ ok: true, artboard: r.activeArtboard, animations: r.animationNames, machines, playing: r.playingStateMachineNames, inked, dashes });
+      }, 500);
+    },
+    onLoadError: (e) => out({ ok: false, error: String(e && (e.data || e.message || e)) }),
+  });
+</script>
