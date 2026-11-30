@@ -1,6 +1,6 @@
 {
   "name": "riv-forge-lib",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Write Rive .riv animation files from TypeScript, without the Rive editor. Not affiliated with Rive.",
   "license": "MIT",
   "type": "module",

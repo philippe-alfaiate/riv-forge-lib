@@ -61,7 +61,64 @@ limb("leg-front", 45, 58, 55, INK, true);
 limb("arm-front", -45, 42, 38, INK);
 
 const swing: DocEase = [0.45, 0, 0.55, 1];
-const snap: DocEase = [0.3, 0, 0.2, 1];
+
+// ---- Legs ---------------------------------------------------------------------
+// Like a real walk: each foot is planted 36 of 60 frames and swings 24, the legs
+// half a cycle apart (both feet down at frames 24-30 and 54-60). Every joint
+// follows a smooth curve, so no limb ever changes direction instantly.
+// Phase = frames since that foot landed: front lands at 54, back at 24.
+const LANDED = { "leg-front": 54, "leg-back": 24 } as const;
+
+/**
+ * Thigh angle (Rive rotation: -25 = forward, +25 = back) by phase. Pushes back at
+ * a steady pace through mid-stance, slows to a stop just before toe-off, swings
+ * forward on an eased curve and slows again just before landing (velocity is
+ * continuous everywhere).
+ */
+function thighAngle(phase: number): number {
+  const RISE = 36; // forward-most (phase -3) -> back-most (phase 33)
+  const t = (((phase + 3) % 60) + 60) % 60;
+  if (t < RISE) {
+    const u = t / RISE;
+    const r = 0.25; // fraction of the push spent speeding up / slowing down
+    const s = u < r ? (u * u) / (2 * r * (1 - r)) : u < 1 - r ? (u - r / 2) / (1 - r) : 1 - ((1 - u) * (1 - u)) / (2 * r * (1 - r));
+    return -25 + 50 * s;
+  }
+  const u = (t - RISE) / (60 - RISE);
+  return 25 - 50 * ((1 - Math.cos(Math.PI * u)) / 2);
+}
+
+/** Knee bend (degrees, negative = bent back) by phase, as smooth control points. */
+const KNEE: [number, number][] = [
+  [0, -5], //   heel strike, leg nearly straight
+  [6, -14], //  takes the weight
+  [18, -6], //  mid-stance
+  [28, -16], // heel starts to lift
+  [36, -40], // toe-off
+  [43, -62], // swing: most bent, foot clear of the road
+  [50, -45],
+  [54, -20],
+  [57, -8], //  straightening before the heel lands
+];
+
+/** Periodic Catmull-Rom through (phase, value) points: smooth, passes through each point. */
+function smoothCycle(points: [number, number][], phase: number, period = 60): number {
+  const p = ((phase % period) + period) % period;
+  const n = points.length;
+  let i = n - 1;
+  for (let j = 0; j < n; j++) if (points[j][0] <= p) i = j;
+  const at = (j: number): [number, number] => {
+    const [x, y] = points[((j % n) + n) % n];
+    return [x + Math.floor(j / n) * period, y];
+  };
+  const [x0, y0] = at(i - 1), [x1, y1] = at(i), [x2, y2] = at(i + 1), [x3, y3] = at(i + 2);
+  const t = (p - x1) / (x2 - x1);
+  // Tangents for uneven spacing (Catmull-Rom on a non-uniform grid).
+  const m1 = ((y2 - y0) / (x2 - x0)) * (x2 - x1);
+  const m2 = ((y3 - y1) / (x3 - x1)) * (x2 - x1);
+  const t2 = t * t, t3 = t2 * t;
+  return (2 * t3 - 3 * t2 + 1) * y1 + (t3 - 2 * t2 + t) * m1 + (-2 * t3 + 3 * t2) * y2 + (t3 - t2) * m2;
+}
 
 /** A rotation key: value is the Rive rotation in degrees (forward swing = negative). */
 const k = (frame: number, value: number, ease: DocEase): DocKey => ({ frame, value: Math.round(value * 100) / 100, ease });
@@ -70,17 +127,7 @@ const k = (frame: number, value: number, ease: DocEase): DocKey => ({ frame, val
 const fwd = (keys: [number, number][], ease: DocEase = swing): DocKey[] => keys.map(([frame, deg]) => ({ frame, value: -deg, ease }));
 
 const tracks = [
-  // Legs, like a real walk: each foot is planted 36 frames and swings 24, the
-  // legs half a cycle apart, so both feet are down briefly (frames 24-30 and
-  // 54-60). A planted thigh rotates back at a constant rate (steady pace); the
-  // swing is eased, with the knee bent so the foot clears the road until it
-  // lands at its forward-most point. Thigh angle: -25 forward .. +25 back.
-  // front: planted 54 -> 90 (= 30), swinging 30 -> 54
-  { object: "leg-front-upper", keys: [k(0, -50 / 3, "linear"), k(30, 25, swing), k(54, -25, "linear"), k(60, -50 / 3, "linear")] },
-  { object: "leg-front-lower", keys: fwd([[0, -5], [15, -10], [30, -18], [36, -60], [44, -55], [50, -32], [54, -6], [60, -5]], snap) },
-  // back: planted 24 -> 60, swinging 0 -> 24
-  { object: "leg-back-upper", keys: [k(0, 25, swing), k(24, -25, "linear"), k(60, 25, "linear")] },
-  { object: "leg-back-lower", keys: fwd([[0, -16], [6, -60], [14, -55], [20, -32], [24, -6], [45, -10], [60, -16]], snap) },
+  // Legs: generated below (smooth per-frame curves).
   // Arms swing opposite to the legs, elbows slightly bent forward.
   { object: "arm-front-upper", keys: fwd([[0, -22], [30, 22], [60, -22]]) },
   { object: "arm-front-lower", keys: fwd([[0, 10], [30, 40], [60, 10]]) },
@@ -96,8 +143,6 @@ doc.animations.push({
   loop: "loop",
   tracks: [
     ...tracks,
-    // The body is lowest while both feet are down (frames 27, 57), highest mid-stance (12, 42).
-    { object: "body", prop: "y", keys: [k(0, 189, swing), k(12, 182, swing), k(27, 190, swing), k(42, 182, swing), k(57, 190, swing), k(60, 189, swing)] },
   ],
 });
 
@@ -106,6 +151,16 @@ doc.animations.push({
 // and move the road by exactly as much as that foot moves back, so the planted
 // foot never slides. The planted leg is the one whose thigh swings backward.
 const walk = doc.animations[0];
+for (const [leg, landed] of Object.entries(LANDED)) {
+  const thighKeys: DocKey[] = [];
+  const kneeKeys: DocKey[] = [];
+  for (let f = 0; f <= walk.duration; f++) {
+    const phase = (f - landed + 60) % 60;
+    thighKeys.push(k(f, thighAngle(phase), "linear"));
+    kneeKeys.push(k(f, -smoothCycle(KNEE, phase), "linear")); // knee bends back = positive rotation
+  }
+  walk.tracks.push({ object: `${leg}-upper`, prop: "rotation", keys: thighKeys }, { object: `${leg}-lower`, prop: "rotation", keys: kneeKeys });
+}
 type M = [number, number, number, number, number, number]; // a b c d e f
 const mul = (m: M, n: M): M => [
   m[0] * n[0] + m[2] * n[1], m[1] * n[0] + m[3] * n[1],
@@ -125,25 +180,65 @@ function world(id: string, frame: number): M {
   }
   return m;
 }
-const foot = (leg: string, frame: number) => {
+// The foot touches the road with its heel (0, 55) or, as it rolls, its toe (14, 55) in the lower leg.
+const point = (leg: string, frame: number, px: number) => {
   const m = world(`${leg}-lower`, frame);
-  return { x: m[2] * 55 + m[4], y: m[3] * 55 + m[5] }; // the heel: (0, 55) in the lower leg
+  return { x: m[0] * px + m[2] * 55 + m[4], y: m[1] * px + m[3] * 55 + m[5] };
 };
+const contact = (leg: string, frame: number) => (point(leg, frame, 14).y > point(leg, frame, 0).y ? 14 : 0);
+const foot = (leg: string, frame: number, px = contact(leg, frame)) => point(leg, frame, px);
 const thigh = (leg: string, frame: number) => valueOf(doc.objects.find((o) => o.id === `${leg}-upper`)!, "rotation", poseAt(walk, frame));
 // A planted thigh rotates back (rotation grows). When both are planted, use the lower foot.
-const plantedLeg = (leg: string, frame: number) => thigh(leg, frame) > thigh(leg, frame - 1) + 1e-6;
+// The cycle wraps: frame 0 follows frame 59.
+const plantedLeg = (leg: string, frame: number) => thigh(leg, frame === 0 ? walk.duration : frame) > thigh(leg, (frame === 0 ? walk.duration : frame) - 1) + 1e-6;
 const planted = (frame: number) => {
   const front = plantedLeg("leg-front", frame);
   const back = plantedLeg("leg-back", frame);
   if (front && back) return foot("leg-front", frame).y >= foot("leg-back", frame).y ? "leg-front" : "leg-back";
   return front ? "leg-front" : "leg-back";
 };
+// The body rides on the planted leg: at every frame its height puts the planted
+// foot exactly on the road (no floating, no sinking). The walk's up-and-down
+// motion comes from the leg geometry, as in a real walk.
+const ROAD_TOP = 340;
+const lowest = (leg: string, f: number) => Math.max(point(leg, f, 0).y, point(leg, f, 14).y);
+const bodyKeys: DocKey[] = [];
+for (let f = 0; f <= walk.duration; f++) {
+  // Poses are evaluated with the body at its base height (no body track yet).
+  bodyKeys.push({ frame: f, value: Math.round((doc.objects.find((o) => o.id === "body")!.y + ROAD_TOP - lowest(planted(f), f)) * 100) / 100, ease: "linear" });
+}
+walk.tracks.push({ object: "body", prop: "y", keys: bodyKeys });
+
 const roadKeys: DocKey[] = [{ frame: 0, value: 0, ease: "linear" }];
 let travelled = 0;
 for (let f = 1; f <= walk.duration; f++) {
   const leg = planted(f);
-  travelled += foot(leg, f - 1).x - foot(leg, f).x; // the planted foot moves back; the road moves with it
+  const px = contact(leg, f); // the same point of the foot at both frames
+  travelled += foot(leg, f - 1, px).x - foot(leg, f, px).x; // the planted foot moves back; the road moves with it
   roadKeys.push({ frame: f, value: Math.round(travelled * 100) / 100, ease: "linear" });
+}
+// Smooth the road's speed over a few frames (centered, wrapping around the loop,
+// same total): the handover between feet otherwise makes it stall for a frame.
+// The planted foot drifts by at most a fraction of a pixel (reported below).
+{
+  const raw = roadKeys.map((k) => k.value);
+  const speed = raw.slice(1).map((v, i) => v - raw[i]);
+  const n = speed.length;
+  const W = 2; // frames on each side
+  const smooth = speed.map((_, i) => {
+    let sum = 0;
+    for (let d = -W; d <= W; d++) sum += speed[(i + d + n) % n];
+    return sum / (2 * W + 1);
+  });
+  let acc = 0;
+  let drift = 0;
+  for (let i = 0; i < n; i++) {
+    acc += smooth[i];
+    drift = Math.max(drift, Math.abs(acc - (raw[i + 1] - raw[0])));
+    roadKeys[i + 1].value = Math.round(acc * 100) / 100;
+  }
+  travelled = acc;
+  console.log(`road: smoothed, planted foot drift at most ${drift.toFixed(2)} px`);
 }
 // A whole number of dash periods per loop, so the road loops seamlessly.
 const periods = Math.max(1, Math.round(travelled / 48));

@@ -14,8 +14,8 @@ test("the stick man document is valid and converts", () => {
   const count = (t: number) => d.objects.filter((o) => o.type === t).length;
   assert.equal(count(Type.Artboard), 1);
   assert.equal(count(Type.Shape), 13, "10 for the figure, 3 for the road");
-  assert.equal(count(Type.KeyedObject), 10, "9 joints/body + the road dashes' offset input");
-  assert.equal(count(Type.CubicEaseInterpolator), 2, "identical curves share one interpolator");
+  assert.equal(count(Type.KeyedObject), 10, "8 limb joints, the body, the road dashes' offset input");
+  assert.equal(count(Type.CubicEaseInterpolator), 1, "every key using the same curve shares one interpolator");
   assert.equal(count(Type.StateMachine), 1);
 });
 
@@ -64,6 +64,7 @@ test("checkDoc reports structural problems", () => {
   doc.animations.push({ id: "m", name: "m", fps: 60, duration: 10, loop: "loop", tracks: [{ object: "zz", prop: "x", keys: [{ frame: 20, value: 0, ease: "linear" }] }] });
   doc.machines.push({ id: "s", name: "m", layers: [] });
   doc.animations[0].tracks.push({ object: "a", prop: "dashOffset", keys: [{ frame: 0, value: 0, ease: "linear" }] });
+  doc.animations[0].tracks.push({ object: "a", prop: "y", keys: [{ frame: 2.5, value: 0, ease: "linear" }] });
   const errs = checkDoc(doc).join("\n");
   assert.match(errs, /only groups can have children/);
   assert.match(errs, /needs 2 points/);
@@ -71,6 +72,7 @@ test("checkDoc reports structural problems", () => {
   assert.match(errs, /outside 0\.\.10/);
   assert.match(errs, /same name as an animation/);
   assert.match(errs, /has no dash effect to animate/);
+  assert.match(errs, /not a whole frame/);
   assert.throws(() => docToRiv(doc));
 });
 
@@ -92,6 +94,6 @@ test("track values: linear, hold, before first and after last key", () => {
   assert.equal(trackValue(keys, 15), 5);
   assert.equal(trackValue(keys, 25), 10);
   assert.equal(trackValue(keys, 40), 30);
-  const pose = poseAt(stickman.animations[0], 12);
-  assert.equal(pose.get("body")?.y, 182, "body is highest mid-stance");
+  const y = (f: number) => poseAt(stickman.animations[0], f).get("body")!.y!;
+  assert.ok(y(12) < y(24) && y(42) < y(54), "body is higher mid-stance than at heel strike");
 });

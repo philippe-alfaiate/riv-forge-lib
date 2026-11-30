@@ -60,7 +60,7 @@ integration tests (skipped without it).
 Not on npm. Install from GitHub (the package builds on install):
 
 ```sh
-yarn add riv-forge-lib@github:philippe-alfaiate/riv-forge-lib#v0.1.0
+yarn add riv-forge-lib@github:philippe-alfaiate/riv-forge-lib#v0.1.1
 ```
 
 ```ts

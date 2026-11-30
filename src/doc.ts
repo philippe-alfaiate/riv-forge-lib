@@ -170,7 +170,10 @@ export function checkDoc(doc: Doc): string[] {
       if (!ids.has(t.object)) errs.push(`${a.name}: track for missing object ${t.object}`);
       const target = doc.objects.find((o) => o.id === t.object);
       if (target && isDashProp(t.prop) && !target.stroke?.effect) errs.push(`${a.name}: ${target.name} has no dash effect to animate`);
-      for (const k of t.keys) if (k.frame < 0 || k.frame > a.duration) errs.push(`${a.name}: key at frame ${k.frame} outside 0..${a.duration}`);
+      for (const k of t.keys) {
+        if (!Number.isInteger(k.frame)) errs.push(`${a.name}: key at frame ${k.frame} is not a whole frame`);
+        else if (k.frame < 0 || k.frame > a.duration) errs.push(`${a.name}: key at frame ${k.frame} outside 0..${a.duration}`);
+      }
     }
   }
   const names = new Set(doc.animations.map((a) => a.name));
