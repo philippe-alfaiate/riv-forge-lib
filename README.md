@@ -33,6 +33,7 @@ check that in headless Chrome.
 | State machines | layers, animation states, entry/any transitions with blend time |
 | Scripted effects | Luau path effects on strokes, stored unsigned; built in: **dashes** (`dashLength`, `gapLength`, animatable `offset`) |
 | Project documents | a plain-JSON format (`src/doc.ts`) with validation, conversion and a frame evaluator for previews |
+| Recovery | `recoverDoc(bytes)` rebuilds a project document from a `.riv` file riv-forge-lib wrote (when the JSON is lost) |
 
 Not yet: curved paths, gradients, images, bones and meshes, text, state machine inputs
 and conditions.
@@ -60,7 +61,15 @@ integration tests (skipped without it).
 Not on npm. Install from GitHub (the package builds on install):
 
 ```sh
-yarn add riv-forge-lib@github:philippe-alfaiate/riv-forge-lib#v0.1.1
+yarn add riv-forge-lib@github:philippe-alfaiate/riv-forge-lib#v0.1.2
+```
+
+Recent Yarn versions only install git dependencies from approved repositories; add this
+to your `.yarnrc.yml` first:
+
+```yaml
+approvedGitRepositories:
+  - "https://github.com/philippe-alfaiate/riv-forge-lib.git"
 ```
 
 ```ts
@@ -105,6 +114,23 @@ const scroll = ab.animation("scroll", { duration: 60, loop: "loop" });
 scroll.key(fx.input("offset"), "inputValue", [{ frame: 0, value: 0 }, { frame: 60, value: 96 }]);
 ```
 
+### Recovering a project from its .riv
+
+```ts
+import { recoverDoc, UnsupportedRiv } from "riv-forge-lib";
+
+try {
+  const { doc, notes } = recoverDoc(bytes); // bytes of a .riv riv-forge-lib exported
+} catch (e) {
+  if (e instanceof UnsupportedRiv) console.log(`can't recover: ${e.message}`);
+}
+```
+
+A `.riv` file keeps everything the runtime needs, so shapes, colors, effects, keyframes,
+easing curves and state machines come back; object ids are rebuilt from names. Exporting
+the recovered project gives the same bytes as the original file (tested). Files with
+anything riv-forge-lib does not write are refused with `UnsupportedRiv`.
+
 ### Project documents
 
 `docToRiv(doc)` converts a project document, `checkDoc(doc)` lists problems, and
@@ -145,7 +171,7 @@ of `tools/compile-effects.mjs`.
 ## Tested
 
 `yarn test` runs unit tests (byte format, table of contents, draw order, references,
-documents, easing, script assets) and loads the stick man in headless Chrome:
+documents, easing, script assets, byte-identical recovery round trip) and loads the stick man in headless Chrome:
 
 | Runtime | Walk and state machine | Road dashes (unsigned script) |
 |---|---|---|
@@ -153,6 +179,44 @@ documents, easing, script assets) and loads the stick man in headless Chrome:
 | riv-runtime-kit `SIGNATURE=none` (`RIV_NONE_RUNTIME=<dir>`) | plays | drawn |
 
 CI downloads the latest riv-runtime-kit release for the second row.
+
+## Roadmap
+
+More of the .riv format. Each feature lands with a test that loads it in the official
+runtime, then becomes available to the
+[riv-forge editor](https://github.com/philippe-alfaiate/riv-forge#roadmap).
+
+### Done
+
+- [x] **File format**: header, table of contents, objects, references, draw order
+- [x] **Artboards** with a background color (with opacity)
+- [x] **Shapes**: groups, ellipses, rectangles, polylines and polygons
+- [x] **Paint**: fills and strokes (color with opacity, thickness, cap, join)
+- [x] **Animation**: keyframes on transform, opacity, size and stroke width, with hold,
+      linear or cubic-bezier easing
+- [x] **State machines**: layers, animation states, entry and any-state transitions
+- [x] **Scripted effects**: unsigned Luau dash effect with animatable inputs
+- [x] **Project documents**: JSON format, validation, conversion, frame evaluator
+- [x] **Recovery**: rebuild a project from a riv-forge `.riv` (byte-identical round trip)
+- [x] **Tests** in the official runtime and a riv-runtime-kit `SIGNATURE=none` runtime
+
+### Next
+
+- [ ] **Curved paths**: cubic vertices (mirrored, asymmetric, detached)
+- [ ] **State machine inputs and conditions**: boolean, number and trigger inputs,
+      transition conditions, exit time
+- [ ] **Gradients**: linear and radial fills and strokes, animatable stops
+- [ ] **SVG import**: SVG paths and groups to riv-forge objects (needs curved paths)
+- [ ] **Images**: embedded image assets and image layers
+- [ ] **Bones and skinning**: bones, weights, meshes
+- [ ] **Clipping, masks, blend modes, feather**
+- [ ] **Native trim path and dashes** (no script needed)
+- [ ] **Listeners and events**: pointer interactions driving the state machine
+- [ ] **Text**: text runs with embedded fonts
+- [ ] **Constraints**: IK, distance, rotation, follow path
+- [ ] **Nested and multiple artboards**
+- [ ] **More scripted effects**, and signing scripts with your own key
+      (riv-runtime-kit `SIGNATURE=custom`)
 
 ## Legal
 
@@ -172,6 +236,7 @@ CI downloads the latest riv-runtime-kit release for the second row.
 | `src/schema.ts` | type and property keys used |
 | `src/builder.ts` | `RivFile`, `Artboard`, animations, state machines, script assets and effects |
 | `src/doc.ts`, `src/evaluate.ts` | project documents, validation, conversion, evaluation |
+| `src/read.ts`, `src/recover.ts` | `.riv` reader and project recovery |
 | `src/effects.ts`, `effects/*.luau`, `src/effects.generated.ts` | built-in scripted effects |
 | `examples/stickman.ts` | the stick man on a road |
 | `test/` | unit and headless-Chrome tests |

@@ -7,3 +7,7 @@ export * from "./doc.ts";
 export * from "./evaluate.ts";
 export { effects, addEffectScript } from "./effects.ts";
 export type { BuiltinEffect, EffectKind } from "./effects.ts";
+export { readRiv, UnsupportedRiv } from "./read.ts";
+export type { ReadFile, ReadObject, ReadValue } from "./read.ts";
+export { recoverDoc } from "./recover.ts";
+export type { Recovered } from "./recover.ts";
